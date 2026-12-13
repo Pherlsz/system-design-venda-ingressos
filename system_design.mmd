@@ -1,0 +1,22 @@
+flowchart TD
+    U([Clientes / Navegadores]) --> CDN[CDN + WAF + Rate Limit]
+    CDN --> Q[Virtual Waiting Room / Fila FIFO]
+    Q <-->|Ticket assinado por ordem de chegada| QT[(Fila / Estado da Fila)]
+
+    Q -->|Libera lote controlado| GW[API Gateway]
+    GW --> AUTH[Auth + Limite por CPF]
+    GW --> API[API de Vendas e Ingressos]
+
+    API -->|1. Reserva atômica + TTL 10 min| REDIS[(Redis: Estoque e Reservas)]
+    API -->|2. Enfileira checkout| MSG[(Fila de Mensagens)]
+
+    MSG --> WORKER[Worker de Pagamento e Emissão]
+    WORKER <-->|Cobra com Idempotency Key| PSP[Gateway de Pagamento]
+
+    WORKER -->|3a. Aprovado: grava venda ACID| DB[(PostgreSQL: Pedidos e Ingressos)]
+    WORKER -->|3b. Dispara envio| NOTIFY[Serviço de Notificação / E-mail]
+
+    WORKER -.->|4. Falha ou TTL expirou: devolve cota| REDIS
+    OBS[Logs e Métricas] -.->|Monitora| Q
+    OBS -.->|Monitora| API
+    OBS -.->|Monitora| WORKER
